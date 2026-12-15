@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every page shows live data at request time (connection() in requireMember), so no Cache Components.
   turbopack: {
     rules: {
       "*.css": {

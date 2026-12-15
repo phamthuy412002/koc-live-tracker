@@ -1,0 +1,8 @@
+{
+  "framework": "nextjs",
+  "regions": ["sin1"],
+  "crons": [
+    { "path": "/api/cron/sync", "schedule": "0 23 * * *" },
+    { "path": "/api/cron/live", "schedule": "*/5 * * * *" }
+  ]
+}
