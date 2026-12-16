@@ -15,3 +15,12 @@ test("totals and catalog lookup", () => {
   assert.equal(catalogPrice(" a2 Organic sữa bột nguyên kem hữu cơ 800g "), 850000);
   assert.equal(catalogPrice("Bình nước a2"), null);
 });
+
+test("return status from returned quantity", async () => {
+  const { returnStatus } = await import("./samples.ts");
+  assert.equal(returnStatus(10, null), "out");
+  assert.equal(returnStatus(10, 10), "full");
+  assert.equal(returnStatus(10, 12), "full");
+  assert.equal(returnStatus(10, 3), "partial");
+  assert.equal(returnStatus(10, 0), "partial");
+});

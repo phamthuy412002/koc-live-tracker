@@ -43,3 +43,11 @@ export function sumCost(list: Costed[]) {
   const net = list.reduce((t, s) => t + sampleCost(s), 0);
   return { gross, net, discount: gross - net, unpriced: list.filter((s) => s.unit_price == null).length };
 }
+
+export type ReturnStatus = "out" | "full" | "partial";
+
+/** Still at the KOC, all back, or only part back. */
+export const returnStatus = (qty: number, returnedQty: number | null): ReturnStatus =>
+  returnedQty == null ? "out" : returnedQty >= qty ? "full" : "partial";
+
+export const RETURN_LABEL: Record<ReturnStatus, string> = { out: "Đang ở KOC", full: "Đã thu đủ", partial: "Thu một phần" };

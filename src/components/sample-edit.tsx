@@ -7,7 +7,7 @@ import { CATALOG, catalogPrice, sampleCost } from "@/lib/samples";
 import type { Koc, Sample } from "@/lib/types";
 
 /** Price-list options; a name from before the list (not in it) stays selectable so old lines still show. */
-function ProductOptions({ current }: { current?: string }) {
+export function ProductOptions({ current }: { current?: string }) {
   return (
     <>
       {current && catalogPrice(current) == null && <option value={current}>{current} (ngoài bảng giá)</option>}
@@ -22,14 +22,16 @@ const fail = (err: unknown) => alert((err as Error).message);
 
 /** Admins: one sample line, edited in place and saved when a field loses focus. */
 export function SampleRow({ s, returnCell }: { s: Sample; returnCell?: ReactNode }) {
-  const [v, setV] = useState({ name: s.name, qty: String(s.qty), unit_price: s.unit_price == null ? "" : String(s.unit_price), discount_pct: s.discount_pct ? String(s.discount_pct) : "" });
+  const [v, setV] = useState({ name: s.name, qty: String(s.qty), discount_pct: s.discount_pct ? String(s.discount_pct) : "" });
   const [pending, start] = useTransition();
-  const saved = { name: s.name, qty: String(s.qty), unit_price: s.unit_price == null ? "" : String(s.unit_price), discount_pct: s.discount_pct ? String(s.discount_pct) : "" };
+  const saved = { name: s.name, qty: String(s.qty), discount_pct: s.discount_pct ? String(s.discount_pct) : "" };
+  // Price follows the product from the price list; old lines outside the list keep what they had.
+  const unit = catalogPrice(v.name) ?? s.unit_price;
   const save = (patch: Partial<typeof v>) => start(() => updateSample(s.id, patch).catch(fail));
   const blur = (k: keyof typeof v) => () => {
     if (v[k] !== saved[k]) save({ [k]: v[k] });
   };
-  const cost = sampleCost({ qty: Number(v.qty) || 0, unit_price: v.unit_price === "" ? null : Number(v.unit_price), discount_pct: Number(v.discount_pct) || 0 });
+  const cost = sampleCost({ qty: Number(v.qty) || 0, unit_price: unit, discount_pct: Number(v.discount_pct) || 0 });
 
   return (
     <tr className="border-t border-[#eeeeea]" aria-busy={pending}>
@@ -40,19 +42,17 @@ export function SampleRow({ s, returnCell }: { s: Sample; returnCell?: ReactNode
           value={v.name}
           onChange={(e) => {
             const name = e.target.value;
-            const p = catalogPrice(name);
-            const unit_price = p != null ? String(p) : v.unit_price;
-            setV({ ...v, name, unit_price });
-            save({ name, unit_price });
+            setV({ ...v, name });
+            save({ name });
           }}
         >
           <ProductOptions current={s.name} />
         </select>
       </td>
       <td className="px-2"><input aria-label="Số lượng gửi" inputMode="decimal" className="field w-20" value={v.qty} onChange={(e) => setV({ ...v, qty: e.target.value })} onBlur={blur("qty")} /></td>
-      <td className="px-2"><input aria-label="Đơn giá" inputMode="numeric" className="field w-32" placeholder="Nhập giá" value={v.unit_price} onChange={(e) => setV({ ...v, unit_price: e.target.value.replace(/[^\d]/g, "") })} onBlur={blur("unit_price")} /></td>
+      <td className="whitespace-nowrap px-2">{unit == null ? <span className="text-muted">Chọn sản phẩm</span> : `${fmtVnd(unit)} đ`}</td>
       <td className="px-2"><input aria-label="Chiết khấu %" inputMode="decimal" className="field w-20" placeholder="0" value={v.discount_pct} onChange={(e) => setV({ ...v, discount_pct: e.target.value })} onBlur={blur("discount_pct")} /></td>
-      <td className="whitespace-nowrap px-2 text-right font-medium">{v.unit_price === "" ? "—" : fmtVnd(cost)}</td>
+      <td className="whitespace-nowrap px-2 text-right font-medium">{unit == null ? "—" : fmtVnd(cost)}</td>
       {returnCell !== undefined && <td className="px-2.5">{returnCell}</td>}
       <td className="w-11">
         <button
@@ -73,11 +73,11 @@ export function SampleRow({ s, returnCell }: { s: Sample; returnCell?: ReactNode
 
 /** Admins: add a line to an existing batch (group given) or start a new batch (KOC list given). */
 export function AddSampleForm({ group, kocs }: { group?: Pick<Sample, "koc_id" | "batch" | "must_return" | "due_date">; kocs?: Pick<Koc, "id" | "name">[] }) {
-  const [unit, setUnit] = useState("");
-  // React resets the form's other fields after the action runs.
+  const [unit, setUnit] = useState<number | null>(null);
+  // React resets the form fields after the action runs.
   const [error, action, pending] = useActionState(async (prev: string | null, form: FormData) => {
     const r = await addSample(prev, form);
-    if (!r) setUnit("");
+    if (!r) setUnit(null);
     return r;
   }, null);
   return (
@@ -105,13 +105,16 @@ export function AddSampleForm({ group, kocs }: { group?: Pick<Sample, "koc_id" |
       )}
       <label className="label min-w-56 flex-[1_1_240px]">
         Sản phẩm
-        <select name="name" className="field" required defaultValue="" onChange={(e) => { const p = catalogPrice(e.target.value); if (p != null) setUnit(String(p)); }}>
+        <select name="name" className="field" required defaultValue="" onChange={(e) => setUnit(catalogPrice(e.target.value))}>
           <option value="" disabled>Chọn sản phẩm mẫu</option>
           <ProductOptions />
         </select>
       </label>
       <label className="label w-20">SL<input name="qty" inputMode="decimal" className="field" defaultValue="1" required /></label>
-      <label className="label w-32">Đơn giá<input name="unit_price" inputMode="numeric" className="field" placeholder="Theo bảng giá" value={unit} onChange={(e) => setUnit(e.target.value.replace(/[^\d]/g, ""))} /></label>
+      <div className="label w-32">
+        Đơn giá
+        <output className="flex min-h-10 items-center font-semibold" aria-live="polite">{unit == null ? <span className="font-normal text-muted">Theo bảng giá</span> : `${fmtVnd(unit)} đ`}</output>
+      </div>
       <label className="label w-20">CK %<input name="discount_pct" inputMode="decimal" className="field" placeholder="0" /></label>
       <button className={group ? "btn min-h-10 border-dashed text-[13px]" : "btn-primary"} disabled={pending}>
         {pending ? "Đang thêm…" : group ? "+ Thêm sản phẩm" : "Thêm đợt"}

@@ -3,14 +3,13 @@
 import { useState, useTransition } from "react";
 import { markSampleReturned } from "@/app/(app)/actions";
 import { fmtDate } from "@/lib/format";
+import { RETURN_LABEL, returnStatus, type ReturnStatus as Status } from "@/lib/samples";
 
-type Status = "out" | "full" | "partial";
-
-/** Return status of one line: still at the KOC, all back, or part back (with how many). Members may set it. */
+/** Admins: return status of one line: still at the KOC, all back, or part back (with how many). */
 export function SampleReturn({ id, qty, returnedQty, returnedAt }: { id: string; qty: number; returnedQty: number | null; returnedAt: string | null }) {
   const [pending, start] = useTransition();
-  const [status, setStatus] = useState<Status>(returnedQty == null ? "out" : returnedQty >= qty ? "full" : "partial");
-  const save = (v: number | null) => start(() => markSampleReturned(id, v));
+  const [status, setStatus] = useState<Status>(returnStatus(qty, returnedQty));
+  const save = (v: number | null) => start(() => markSampleReturned(id, v).catch((err) => alert((err as Error).message)));
   return (
     <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
       <select
@@ -24,9 +23,7 @@ export function SampleReturn({ id, qty, returnedQty, returnedAt }: { id: string;
           if (next === "full") save(qty);
         }}
       >
-        <option value="out">Đang ở KOC</option>
-        <option value="full">Đã thu đủ</option>
-        <option value="partial">Thu một phần</option>
+        {(Object.keys(RETURN_LABEL) as Status[]).map((k) => <option key={k} value={k}>{RETURN_LABEL[k]}</option>)}
       </select>
       {status === "partial" && (
         <input

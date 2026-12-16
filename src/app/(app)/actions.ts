@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AUTH_MODE, AUTH_ON, requireAdmin, requireMember } from "@/lib/data";
+import { AUTH_MODE, requireAdmin, requireMember } from "@/lib/data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { findAccount, issuePassword, passwordProblem } from "@/lib/accounts";
 import { normHandle } from "@/lib/format";
@@ -101,9 +101,13 @@ export async function saveKoc(_prev: string | null, form: FormData): Promise<str
     await del;
     for (const x of p.samples.filter((s) => s.name.trim())) {
       const row = { koc_id: kocId, batch: text(x.batch), name: x.name.trim(), qty: num(x.qty) ?? 1, must_return: x.must_return, due_date: x.due_date || null };
+      const unitPrice = catalogPrice(row.name);
+      // Lines from before the price list keep their price; anything picked from the list takes the list price.
       const r = x.id
-        ? await supabase.from("koc_samples").update(row).eq("id", x.id)
-        : await supabase.from("koc_samples").insert({ ...row, unit_price: catalogPrice(row.name) });
+        ? await supabase.from("koc_samples").update(unitPrice == null ? row : { ...row, unit_price: unitPrice }).eq("id", x.id)
+        : unitPrice == null
+          ? { error: { message: `Chọn "${row.name}" từ bảng giá.` } }
+          : await supabase.from("koc_samples").insert({ ...row, unit_price: unitPrice });
       if (r.error) return r.error.message;
     }
   }
@@ -155,23 +159,19 @@ export async function deleteManualSession(id: string) {
   revalidatePath("/", "layout");
 }
 
+/** Admins only: return status of one line (the database refuses everyone else too). */
 export async function markSampleReturned(id: string, returnedQty: number | null) {
-  const { supabase } = await requireMember();
-  if (returnedQty != null && !(returnedQty >= 0)) return;
-  if (AUTH_ON) {
-    // Members may not write koc_samples directly; this function only sets the returned fields.
-    await supabase.rpc("koc_mark_sample_returned", { sample_id: id, new_qty: returnedQty });
-  } else {
-    await supabase
-      .from("koc_samples")
-      .update({ returned_qty: returnedQty, returned_at: returnedQty == null ? null : new Date().toISOString().slice(0, 10) })
-      .eq("id", id);
-  }
+  const { supabase } = await requireAdmin();
+  if (returnedQty != null && !(returnedQty >= 0)) throw new Error("Số lượng thu về không hợp lệ.");
+  const { error } = await supabase
+    .from("koc_samples")
+    .update({ returned_qty: returnedQty, returned_at: returnedQty == null ? null : new Date().toISOString().slice(0, 10) })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
   revalidatePath("/samples");
   revalidatePath("/");
 }
 
-const price = (v: unknown) => (String(v ?? "").trim() ? Math.max(0, money(v)) : null);
 const pctOf = (v: unknown) => Math.min(100, Math.max(0, num(v) ?? 0));
 
 /** Admins: one sample line, either a new batch or a line added to an existing one. */
@@ -182,6 +182,9 @@ export async function addSample(_prev: string | null, form: FormData): Promise<s
   const qty = num(form.get("qty"));
   if (!kocId || !name) return "Cần chọn KOC và sản phẩm.";
   if (qty == null || qty <= 0) return "Số lượng gửi phải lớn hơn 0.";
+  // The price always comes from the price list, never from the form.
+  const unitPrice = catalogPrice(name);
+  if (unitPrice == null) return "Chọn sản phẩm trong bảng giá.";
   const { error } = await supabase.from("koc_samples").insert({
     koc_id: kocId,
     batch: text(form.get("batch")),
@@ -189,7 +192,7 @@ export async function addSample(_prev: string | null, form: FormData): Promise<s
     qty,
     must_return: form.get("must_return") === "on" || form.get("must_return") === "1",
     due_date: text(form.get("due_date")),
-    unit_price: price(form.get("unit_price")) ?? catalogPrice(name),
+    unit_price: unitPrice,
     discount_pct: pctOf(form.get("discount_pct")),
   });
   if (error) return error.message;
@@ -198,20 +201,21 @@ export async function addSample(_prev: string | null, form: FormData): Promise<s
   return null;
 }
 
-export async function updateSample(id: string, patch: { name?: string; qty?: string; unit_price?: string; discount_pct?: string }) {
+export async function updateSample(id: string, patch: { name?: string; qty?: string; discount_pct?: string }) {
   const { supabase } = await requireAdmin();
   const row: Record<string, unknown> = {};
   if (patch.name !== undefined) {
     const name = patch.name.trim();
-    if (!name) throw new Error("Tên sản phẩm không được để trống.");
-    row.name = name.slice(0, 200);
+    const unitPrice = catalogPrice(name);
+    if (unitPrice == null) throw new Error("Chọn sản phẩm trong bảng giá.");
+    row.name = name;
+    row.unit_price = unitPrice;
   }
   if (patch.qty !== undefined) {
     const q = num(patch.qty);
     if (q == null || q < 0) throw new Error("Số lượng không hợp lệ.");
     row.qty = q;
   }
-  if (patch.unit_price !== undefined) row.unit_price = price(patch.unit_price);
   if (patch.discount_pct !== undefined) row.discount_pct = pctOf(patch.discount_pct);
   const { error } = await supabase.from("koc_samples").update(row).eq("id", id);
   if (error) throw new Error(error.message);

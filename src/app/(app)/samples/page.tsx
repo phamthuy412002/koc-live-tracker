@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { loadCore, loadSamples, requireMember } from "@/lib/data";
 import { daysBetween, fmtDate, fmtVnd, today } from "@/lib/format";
-import { sampleCost, sumCost } from "@/lib/samples";
+import { RETURN_LABEL, returnStatus, sampleCost, sumCost } from "@/lib/samples";
 import { Badge, PageHeader, Stat } from "@/components/ui";
 import { SampleReturn } from "@/components/sample-return";
 import { AddSampleForm, BatchDue, DeleteBatch, SampleRow } from "@/components/sample-edit";
@@ -87,14 +87,23 @@ export default async function SamplesPage() {
                 </thead>
                 <tbody>
                   {list.map((s) => {
-                    const ret = first.must_return ? <SampleReturn id={s.id} qty={Number(s.qty)} returnedQty={s.returned_qty == null ? null : Number(s.returned_qty)} returnedAt={s.returned_at} /> : undefined;
+                    const back = s.returned_qty == null ? null : Number(s.returned_qty);
+                    const status = returnStatus(Number(s.qty), back);
+                    const ret = !first.must_return ? undefined : isAdmin ? (
+                      <SampleReturn id={s.id} qty={Number(s.qty)} returnedQty={back} returnedAt={s.returned_at} />
+                    ) : (
+                      <span>
+                        <Badge tone={status === "full" ? "ok" : status === "partial" ? "warn" : undefined}>{RETURN_LABEL[status]}{status === "partial" ? ` ${back}/${s.qty}` : ""}</Badge>
+                        {s.returned_at && <span className="ml-2 text-xs text-muted">thu {fmtDate(s.returned_at)}</span>}
+                      </span>
+                    );
                     return isAdmin ? (
                       <SampleRow key={s.id} s={s} returnCell={ret} />
                     ) : (
                       <tr key={s.id} className="border-t border-[#eeeeea]">
                         <td className="py-2">{s.name}</td>
                         <td className="px-2.5 py-2">{s.qty}</td>
-                        <td className="px-2.5 py-2">{fmtVnd(s.unit_price)}</td>
+                        <td className="whitespace-nowrap px-2.5 py-2">{s.unit_price == null ? "—" : `${fmtVnd(s.unit_price)} đ`}</td>
                         <td className="px-2.5 py-2">{s.discount_pct ? `${s.discount_pct}%` : "—"}</td>
                         <td className="whitespace-nowrap px-2.5 py-2 text-right font-medium">{s.unit_price == null ? "—" : fmtVnd(sampleCost(s))}</td>
                         {ret && <td className="px-2.5 py-2">{ret}</td>}

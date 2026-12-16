@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ProductOptions } from "./sample-edit";
 import { saveKoc, type KocPayload } from "@/app/(app)/actions";
 import { COMMIT_LABEL, type CommitKind } from "@/lib/types";
 import { fmtVnd } from "@/lib/format";
@@ -141,7 +142,12 @@ export function KocForm({ initial, canEditSamples = true }: { initial: KocPayloa
                 {samples.map((s, i) => (
                   <tr key={s.id ?? `n${i}`}>
                     <td className="py-1 pr-2"><input aria-label="Đợt" className="field" value={s.batch} onChange={(e) => upd(samples, setSamples, i, { batch: e.target.value })} /></td>
-                    <td className="px-2"><input aria-label="Sản phẩm" className="field" value={s.name} onChange={(e) => upd(samples, setSamples, i, { name: e.target.value })} /></td>
+                    <td className="px-2">
+                      <select aria-label="Sản phẩm" className="field" value={s.name} onChange={(e) => upd(samples, setSamples, i, { name: e.target.value })}>
+                        <option value="" disabled>Chọn sản phẩm mẫu</option>
+                        <ProductOptions current={s.name} />
+                      </select>
+                    </td>
                     <td className="px-2"><input aria-label="Số lượng" className="field" value={s.qty} onChange={(e) => upd(samples, setSamples, i, { qty: e.target.value })} /></td>
                     <td className="px-2">
                       <select aria-label="Thu về" className="field" value={s.must_return ? "1" : "0"} onChange={(e) => upd(samples, setSamples, i, { must_return: e.target.value === "1" })}>
