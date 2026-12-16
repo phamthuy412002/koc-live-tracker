@@ -1,32 +1,47 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { markSampleReturned } from "@/app/(app)/actions";
+import { fmtDate } from "@/lib/format";
 
-export function SampleReturn({ id, qty, returnedQty, returned }: { id: string; qty: number; returnedQty: number | null; returned: boolean }) {
+type Status = "out" | "full" | "partial";
+
+/** Return status of one line: still at the KOC, all back, or part back (with how many). Members may set it. */
+export function SampleReturn({ id, qty, returnedQty, returnedAt }: { id: string; qty: number; returnedQty: number | null; returnedAt: string | null }) {
   const [pending, start] = useTransition();
+  const [status, setStatus] = useState<Status>(returnedQty == null ? "out" : returnedQty >= qty ? "full" : "partial");
+  const save = (v: number | null) => start(() => markSampleReturned(id, v));
   return (
-    <div className="flex items-center gap-2">
-      <input
-        type="checkbox"
-        aria-label="Đã nhận lại đủ"
-        className="h-5 w-5"
-        defaultChecked={returned}
-        aria-busy={pending}
-        onChange={(e) => start(() => markSampleReturned(id, e.target.checked ? qty : null))}
-      />
-      <input
-        aria-label="Số lượng nhận lại"
-        className="field min-h-9 w-20"
-        inputMode="decimal"
-        placeholder={String(qty)}
-        defaultValue={returnedQty ?? ""}
-        aria-busy={pending}
-        onBlur={(e) => {
-          const v = e.target.value.trim();
-          if (v !== String(returnedQty ?? "")) start(() => markSampleReturned(id, v === "" ? null : Number(v)));
+    <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
+      <select
+        aria-label="Trạng thái thu hồi"
+        className={`field min-h-9 w-36 ${status === "full" ? "text-[#15803d]" : status === "partial" ? "text-[#b45309]" : ""}`}
+        value={status}
+        onChange={(e) => {
+          const next = e.target.value as Status;
+          setStatus(next);
+          if (next === "out") save(null);
+          if (next === "full") save(qty);
         }}
-      />
+      >
+        <option value="out">Đang ở KOC</option>
+        <option value="full">Đã thu đủ</option>
+        <option value="partial">Thu một phần</option>
+      </select>
+      {status === "partial" && (
+        <input
+          aria-label={`Số lượng đã thu (gửi ${qty})`}
+          className="field min-h-9 w-20"
+          inputMode="decimal"
+          placeholder={`/${qty}`}
+          defaultValue={returnedQty != null && returnedQty < qty ? returnedQty : ""}
+          onBlur={(e) => {
+            const v = Number(e.target.value.trim().replace(",", "."));
+            if (e.target.value.trim() && v >= 0 && v !== returnedQty) save(v);
+          }}
+        />
+      )}
+      {returnedAt && status !== "out" && <span className="text-xs text-muted">thu {fmtDate(returnedAt)}</span>}
     </div>
   );
 }

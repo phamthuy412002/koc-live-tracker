@@ -227,6 +227,22 @@ export async function deleteSample(id: string) {
   revalidatePath("/");
 }
 
+/** Admins: return rule of a whole batch (every line shares it). */
+export async function updateSampleBatch(kocId: string, batch: string | null, patch: { due_date?: string | null; must_return?: boolean }) {
+  const { supabase } = await requireAdmin();
+  const row: Record<string, unknown> = {};
+  if (patch.due_date !== undefined) {
+    if (patch.due_date && !/^\d{4}-\d{2}-\d{2}$/.test(patch.due_date)) throw new Error("Ngày không hợp lệ.");
+    row.due_date = patch.due_date || null;
+  }
+  if (patch.must_return !== undefined) row.must_return = !!patch.must_return;
+  const q = supabase.from("koc_samples").update(row).eq("koc_id", kocId);
+  const { error } = await (batch ? q.eq("batch", batch) : q.is("batch", null));
+  if (error) throw new Error(error.message);
+  revalidatePath("/samples");
+  revalidatePath("/");
+}
+
 export async function deleteSampleBatch(kocId: string, batch: string | null) {
   const { supabase } = await requireAdmin();
   const q = supabase.from("koc_samples").delete().eq("koc_id", kocId);

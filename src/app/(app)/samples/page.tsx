@@ -4,7 +4,7 @@ import { daysBetween, fmtDate, fmtVnd, today } from "@/lib/format";
 import { sampleCost, sumCost } from "@/lib/samples";
 import { Badge, PageHeader, Stat } from "@/components/ui";
 import { SampleReturn } from "@/components/sample-return";
-import { AddSampleForm, CatalogList, DeleteBatch, SampleRow } from "@/components/sample-edit";
+import { AddSampleForm, BatchDue, DeleteBatch, SampleRow } from "@/components/sample-edit";
 
 export default async function SamplesPage() {
   await connection(); // dates below are read at request time
@@ -42,13 +42,10 @@ export default async function SamplesPage() {
         <Stat label="Chưa có hạn thu" value={pending.filter((s) => !s.due_date).length} sub="Mặc định nhắc theo ngày hết hợp đồng" />
       </section>
       {isAdmin && (
-        <>
-          <CatalogList />
-          <details className="card px-5 py-4">
-            <summary className="cursor-pointer text-[15px] font-semibold">Thêm đợt gửi mẫu</summary>
-            <AddSampleForm kocs={kocs} />
-          </details>
-        </>
+        <details className="card px-5 py-4">
+          <summary className="cursor-pointer text-[15px] font-semibold">Thêm đợt gửi mẫu</summary>
+          <AddSampleForm kocs={kocs} />
+        </details>
       )}
       {[...groups.entries()].map(([key, list]) => {
         const kocId = key.split("|")[0];
@@ -63,14 +60,15 @@ export default async function SamplesPage() {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-base font-semibold">{title}</h2>
               <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+                {isAdmin && <BatchDue key={`${first.must_return}|${first.due_date}`} kocId={kocId} batch={first.batch} mustReturn={first.must_return} dueDate={first.due_date} />}
                 {first.must_return ? (
                   <>
-                    <span>{first.due_date ? `Hạn thu ${fmtDate(first.due_date)}` : due ? `Chưa có hạn · HĐ hết ${fmtDate(due)}` : "Chưa có hạn"}</span>
+                    {(!isAdmin || !first.due_date) && <span>{first.due_date ? `Hạn thu ${fmtDate(first.due_date)}` : due ? `Chưa có hạn · HĐ hết ${fmtDate(due)}` : "Chưa có hạn"}</span>}
                     <span>Đã nhận {done} / {list.length} loại</span>
                     {done === list.length ? <Badge tone="ok">Đã thu đủ</Badge> : left != null && left < 0 ? <Badge tone="bad">Quá hạn {-left} ngày</Badge> : left != null && left <= 14 ? <Badge tone="warn">Còn {left} ngày</Badge> : <Badge>Đang ở KOC</Badge>}
                   </>
                 ) : (
-                  <Badge tone="ok">Không thu về</Badge>
+                  !isAdmin && <Badge tone="ok">Không thu về</Badge>
                 )}
               </div>
             </div>
@@ -83,13 +81,13 @@ export default async function SamplesPage() {
                     <th className="px-2.5 font-medium">Đơn giá</th>
                     <th className="px-2.5 font-medium">CK %</th>
                     <th className="px-2.5 text-right font-medium">Thành tiền</th>
-                    {first.must_return && <th className="px-2.5 font-medium">Đã nhận đủ · số nhận lại</th>}
+                    {first.must_return && <th className="px-2.5 font-medium">Trạng thái thu hồi</th>}
                     {isAdmin && <th className="w-11"><span className="sr-only">Xoá</span></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((s) => {
-                    const ret = first.must_return ? <SampleReturn id={s.id} qty={Number(s.qty)} returnedQty={s.returned_qty} returned={!!s.returned_at} /> : undefined;
+                    const ret = first.must_return ? <SampleReturn id={s.id} qty={Number(s.qty)} returnedQty={s.returned_qty == null ? null : Number(s.returned_qty)} returnedAt={s.returned_at} /> : undefined;
                     return isAdmin ? (
                       <SampleRow key={s.id} s={s} returnCell={ret} />
                     ) : (

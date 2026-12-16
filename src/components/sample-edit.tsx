@@ -1,21 +1,20 @@
 "use client";
 
 import { useActionState, useState, useTransition, type ReactNode } from "react";
-import { addSample, deleteSample, deleteSampleBatch, updateSample } from "@/app/(app)/actions";
+import { addSample, deleteSample, deleteSampleBatch, updateSample, updateSampleBatch } from "@/app/(app)/actions";
 import { fmtVnd } from "@/lib/format";
 import { CATALOG, catalogPrice, sampleCost } from "@/lib/samples";
 import type { Koc, Sample } from "@/lib/types";
 
-const LIST_ID = "sample-catalog";
-
-/** Product names from the price list, offered in every product field on the page. */
-export function CatalogList() {
+/** Price-list options; a name from before the list (not in it) stays selectable so old lines still show. */
+function ProductOptions({ current }: { current?: string }) {
   return (
-    <datalist id={LIST_ID}>
+    <>
+      {current && catalogPrice(current) == null && <option value={current}>{current} (ngoài bảng giá)</option>}
       {CATALOG.map((c) => (
-        <option key={c.code} value={c.name} label={`${c.code} · ${fmtVnd(c.price)} đ`} />
+        <option key={c.code} value={c.name}>{c.code} · {c.name} · {fmtVnd(c.price)} đ</option>
       ))}
-    </datalist>
+    </>
   );
 }
 
@@ -35,20 +34,20 @@ export function SampleRow({ s, returnCell }: { s: Sample; returnCell?: ReactNode
   return (
     <tr className="border-t border-[#eeeeea]" aria-busy={pending}>
       <td className="py-1.5 pr-2">
-        <input
+        <select
           aria-label="Sản phẩm"
-          list={LIST_ID}
           className="field min-w-56"
           value={v.name}
           onChange={(e) => {
-            const p = catalogPrice(e.target.value);
-            setV({ ...v, name: e.target.value, ...(p != null ? { unit_price: String(p) } : {}) });
+            const name = e.target.value;
+            const p = catalogPrice(name);
+            const unit_price = p != null ? String(p) : v.unit_price;
+            setV({ ...v, name, unit_price });
+            save({ name, unit_price });
           }}
-          onBlur={() => {
-            if (v.name === saved.name) return;
-            save(catalogPrice(v.name) != null ? { name: v.name, unit_price: v.unit_price } : { name: v.name });
-          }}
-        />
+        >
+          <ProductOptions current={s.name} />
+        </select>
       </td>
       <td className="px-2"><input aria-label="Số lượng gửi" inputMode="decimal" className="field w-20" value={v.qty} onChange={(e) => setV({ ...v, qty: e.target.value })} onBlur={blur("qty")} /></td>
       <td className="px-2"><input aria-label="Đơn giá" inputMode="numeric" className="field w-32" placeholder="Nhập giá" value={v.unit_price} onChange={(e) => setV({ ...v, unit_price: e.target.value.replace(/[^\d]/g, "") })} onBlur={blur("unit_price")} /></td>
@@ -106,7 +105,10 @@ export function AddSampleForm({ group, kocs }: { group?: Pick<Sample, "koc_id" |
       )}
       <label className="label min-w-56 flex-[1_1_240px]">
         Sản phẩm
-        <input name="name" list={LIST_ID} className="field" required placeholder="Chọn từ bảng giá hoặc gõ tên" onChange={(e) => { const p = catalogPrice(e.target.value); if (p != null) setUnit(String(p)); }} />
+        <select name="name" className="field" required defaultValue="" onChange={(e) => { const p = catalogPrice(e.target.value); if (p != null) setUnit(String(p)); }}>
+          <option value="" disabled>Chọn sản phẩm mẫu</option>
+          <ProductOptions />
+        </select>
       </label>
       <label className="label w-20">SL<input name="qty" inputMode="decimal" className="field" defaultValue="1" required /></label>
       <label className="label w-32">Đơn giá<input name="unit_price" inputMode="numeric" className="field" placeholder="Theo bảng giá" value={unit} onChange={(e) => setUnit(e.target.value.replace(/[^\d]/g, ""))} /></label>
@@ -134,5 +136,24 @@ export function DeleteBatch({ kocId, batch, label }: { kocId: string; batch: str
     >
       Xoá đợt
     </button>
+  );
+}
+
+/** Admins: whether the batch must come back, and by when. Saved as soon as it changes. */
+export function BatchDue({ kocId, batch, mustReturn, dueDate }: { kocId: string; batch: string | null; mustReturn: boolean; dueDate: string | null }) {
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-wrap items-center gap-3" aria-busy={pending}>
+      <label className="flex min-h-9 items-center gap-2 text-[13px] font-medium text-ink">
+        <input type="checkbox" className="h-5 w-5" defaultChecked={mustReturn} onChange={(e) => start(() => updateSampleBatch(kocId, batch, { must_return: e.target.checked }).catch(fail))} />
+        Phải thu về
+      </label>
+      {mustReturn && (
+        <label className="flex items-center gap-2 text-[13px] font-medium text-ink">
+          Hạn thu về
+          <input type="date" className="field min-h-9 w-40" defaultValue={dueDate ?? ""} onChange={(e) => start(() => updateSampleBatch(kocId, batch, { due_date: e.target.value || null }).catch(fail))} />
+        </label>
+      )}
+    </div>
   );
 }
