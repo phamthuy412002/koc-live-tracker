@@ -1,13 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-/** Only paths inside this site, never another host. */
-function safeNext(raw: string | undefined) {
-  if (!raw) return "/";
-  const path = decodeURIComponent(raw);
-  return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/login") ? path : "/";
-}
+import { isOwnerEmail, safeNext } from "@/lib/accounts";
 
 /**
  * Google sends the user back here. Only invited members get in: anyone else is signed out
@@ -26,8 +20,7 @@ export async function GET(request: NextRequest) {
   const email = data.user.email.toLowerCase();
   const meta = data.user.user_metadata ?? {};
   const admin = createAdminClient();
-  const admins = (process.env.KOC_ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (admins.includes(email)) {
+  if (isOwnerEmail(email)) {
     await admin.from("koc_members").upsert({ email, role: "admin" }, { onConflict: "email" });
   }
 

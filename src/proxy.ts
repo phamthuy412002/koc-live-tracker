@@ -20,7 +20,7 @@ function basicAuth(request: NextRequest): NextResponse {
 }
 
 export async function proxy(request: NextRequest) {
-  if (process.env.AUTH_MODE !== "google") return basicAuth(request);
+  if (process.env.AUTH_MODE !== "google" && process.env.AUTH_MODE !== "password") return basicAuth(request);
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

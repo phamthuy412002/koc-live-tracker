@@ -24,6 +24,15 @@ Một trong hai cách (thay email bằng email Google bạn dùng để đăng n
 
 Quản trị viên mời, đổi quyền và gỡ thành viên ở trang Thành viên.
 
+## Đăng nhập bằng tài khoản do quản trị viên cấp
+
+Đặt `AUTH_MODE=password` và `KOC_ADMIN_EMAILS=email-chủ@...` trên Vercel, rồi deploy lại. Không cần cấu hình Google hay gửi email.
+
+- Chủ tài khoản (email trong `KOC_ADMIN_EMAILS`) mở trang đăng nhập, mục "Chủ tài khoản quản trị: tạo mật khẩu lần đầu", tự đặt mật khẩu một lần. Tài khoản này là quản trị viên.
+- Quản trị viên cấp tài khoản cho nhân viên ở trang Thành viên: email, mật khẩu, quyền. Đặt lại mật khẩu và gỡ tài khoản cũng ở đó.
+- Cần `SUPABASE_SERVICE_ROLE_KEY` (tạo và đổi mật khẩu dùng khoá này trên máy chủ). `BASIC_AUTH_PASSWORD` không còn dùng.
+- Test: `node --conditions=react-server --test src/lib/accounts.test.ts`.
+
 ## Deploy
 
 - Vercel project **koc-live-tracker** (team ab), link https://koc-live-tracker.vercel.app. Deploy: `vercel deploy --prod` trong thư mục này.

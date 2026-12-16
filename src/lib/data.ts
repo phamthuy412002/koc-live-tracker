@@ -15,7 +15,9 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** Signed-in member, or a redirect to /login. Returns the client for further queries. */
-export const AUTH_ON = process.env.AUTH_MODE === "google";
+/** "google": Google sign-in. "password": email + password accounts that admins issue. Empty: one shared site password. */
+export const AUTH_MODE = process.env.AUTH_MODE === "google" || process.env.AUTH_MODE === "password" ? process.env.AUTH_MODE : null;
+export const AUTH_ON = AUTH_MODE !== null;
 
 export type Me = { email: string; name: string | null; avatar: string | null; role: "admin" | "member" | null };
 

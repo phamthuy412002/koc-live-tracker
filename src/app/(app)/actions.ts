@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AUTH_ON, requireAdmin, requireMember } from "@/lib/data";
+import { AUTH_MODE, AUTH_ON, requireAdmin, requireMember } from "@/lib/data";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { findAccount, issuePassword, passwordProblem } from "@/lib/accounts";
 import { normHandle } from "@/lib/format";
 import { checkLive } from "@/lib/live";
 import { catalogPrice } from "@/lib/samples";
@@ -283,6 +285,17 @@ export async function addMember(_prev: string | null, form: FormData): Promise<s
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const role = form.get("role") === "admin" ? "admin" : "member";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Email không hợp lệ.";
+  if (AUTH_MODE === "password") {
+    // The admin issues the sign-in account: email + password they hand over.
+    const password = String(form.get("password") ?? "");
+    const bad = passwordProblem(password);
+    if (bad) return bad;
+    try {
+      await issuePassword(createAdminClient(), email, password);
+    } catch (e) {
+      return `Không tạo được tài khoản: ${(e as Error).message}`;
+    }
+  }
   const { error } = await supabase.from("koc_members").upsert({ email, role, invited_by: me.email || null }, { onConflict: "email" });
   if (error) return `Không thêm được: ${error.message}`;
   revalidatePath("/members");
@@ -310,7 +323,21 @@ export async function setMemberRole(email: string, role: "admin" | "member") {
 export async function removeMember(email: string) {
   const { supabase } = await guardChange(email, null);
   await supabase.from("koc_members").delete().eq("email", email);
+  if (AUTH_MODE === "password") {
+    const admin = createAdminClient();
+    const account = await findAccount(admin, email);
+    if (account) await admin.auth.admin.deleteUser(account.id);
+  }
   revalidatePath("/members");
+}
+
+/** Admin sets a new password for a member (forgotten password, or a staff change). */
+export async function setMemberPassword(email: string, password: string) {
+  await requireAdmin();
+  if (AUTH_MODE !== "password") throw new Error("Trang này không dùng đăng nhập bằng mật khẩu.");
+  const bad = passwordProblem(password);
+  if (bad) throw new Error(bad);
+  await issuePassword(createAdminClient(), email, password);
 }
 
 /** TikTok ID for live tracking, checked against TikTok before saving. */

@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { AUTH_ON, requireMember } from "@/lib/data";
+import { AUTH_MODE, AUTH_ON, requireMember } from "@/lib/data";
 import { fmtDate, vnDate, vnTime } from "@/lib/format";
 import { Badge, PageHeader } from "@/components/ui";
-import { AddMemberForm, RemoveMember, RoleSelect } from "@/components/member-controls";
+import { AddMemberForm, RemoveMember, ResetPassword, RoleSelect } from "@/components/member-controls";
 
 type Member = { email: string; role: "admin" | "member"; name: string | null; avatar_url: string | null; invited_by: string | null; last_sign_in_at: string | null; created_at: string };
 
@@ -11,19 +11,28 @@ export default async function MembersPage() {
   const { supabase, me, isAdmin } = await requireMember();
   const { data } = await supabase.from("koc_members").select("*").order("role").order("email");
   const members = (data ?? []) as Member[];
+  const passwords = AUTH_MODE === "password";
 
   return (
     <div className="flex max-w-[1000px] flex-col gap-5">
       <PageHeader
         title="Thành viên"
-        sub="Chỉ những email trong danh sách này đăng nhập được bằng Google. Quản trị viên mời, đổi quyền và gỡ thành viên."
+        sub={
+          passwords
+            ? "Chỉ những tài khoản trong danh sách này đăng nhập được. Quản trị viên cấp tài khoản, đổi quyền, đặt lại mật khẩu và gỡ thành viên."
+            : "Chỉ những email trong danh sách này đăng nhập được bằng Google. Quản trị viên mời, đổi quyền và gỡ thành viên."
+        }
       />
 
       {isAdmin && (
         <section className="card px-5 py-4" aria-labelledby="invite">
-          <h2 id="invite" className="mb-3 text-[15px] font-semibold">Mời thành viên</h2>
-          <AddMemberForm />
-          <p className="mt-3 text-xs text-muted">Người được mời vào link web, bấm Tiếp tục với Google bằng đúng email này. Không cần gửi mật khẩu.</p>
+          <h2 id="invite" className="mb-3 text-[15px] font-semibold">{passwords ? "Cấp tài khoản" : "Mời thành viên"}</h2>
+          <AddMemberForm withPassword={passwords} />
+          <p className="mt-3 text-xs text-muted">
+            {passwords
+              ? "Gửi cho người đó link web, email và mật khẩu này. Cấp lại cho email đã có thì mật khẩu được thay mới."
+              : "Người được mời vào link web, bấm Tiếp tục với Google bằng đúng email này. Không cần gửi mật khẩu."}
+          </p>
         </section>
       )}
 
@@ -64,7 +73,10 @@ export default async function MembersPage() {
                     <td className="px-3 py-3 text-muted">
                       {m.last_sign_in_at ? `${fmtDate(vnDate(m.last_sign_in_at))} ${vnTime(m.last_sign_in_at)}` : "Chưa đăng nhập"}
                     </td>
-                    <td className="px-5 py-3 text-right">{isAdmin && !self && <RemoveMember email={m.email} />}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right">
+                      {isAdmin && passwords && <ResetPassword email={m.email} />}
+                      {isAdmin && !self && <RemoveMember email={m.email} />}
+                    </td>
                   </tr>
                 );
               })}

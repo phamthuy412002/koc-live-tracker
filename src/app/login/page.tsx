@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { GoogleButton } from "./google-button";
+import { PasswordForm } from "./password-form";
 import { Logo } from "@/components/logo";
-import { AUTH_ON } from "@/lib/data";
+import { AUTH_MODE, AUTH_ON } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
 const ERRORS: Record<string, string> = {
@@ -55,18 +56,27 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <span className="text-base font-bold">KOC Live Tracker</span>
           </div>
           <h1 className="text-2xl font-bold">Đăng nhập</h1>
-          <p className="mt-2 text-muted">Dùng tài khoản Google công ty đã được quản trị viên mời.</p>
+          <p className="mt-2 text-muted">{AUTH_MODE === "password" ? "Dùng email và mật khẩu quản trị viên đã cấp cho bạn." : "Dùng tài khoản Google công ty đã được quản trị viên mời."}</p>
           {error && (
             <p role="alert" className="mt-5 rounded-lg border border-[#fecaca] bg-[#fef2f2] p-3 text-[13px] leading-relaxed text-[#7f1d1d]">
               {error}
             </p>
           )}
-          <div className="mt-7">
-            <GoogleButton next={next} />
-          </div>
-          <p className="mt-6 text-xs leading-relaxed text-muted">
-            Lần đầu đăng nhập, Google sẽ hỏi bạn cho phép chia sẻ tên, email và ảnh đại diện. Hệ thống không đọc thư, Drive hay dữ liệu Google khác.
-          </p>
+          {AUTH_MODE === "password" ? (
+            <div className="mt-7">
+              <PasswordForm next={next} />
+              <p className="mt-6 text-xs leading-relaxed text-muted">Quên mật khẩu: nhờ quản trị viên đặt lại ở trang Thành viên.</p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-7">
+                <GoogleButton next={next} />
+              </div>
+              <p className="mt-6 text-xs leading-relaxed text-muted">
+                Lần đầu đăng nhập, Google sẽ hỏi bạn cho phép chia sẻ tên, email và ảnh đại diện. Hệ thống không đọc thư, Drive hay dữ liệu Google khác.
+              </p>
+            </>
+          )}
         </div>
       </section>
     </main>
